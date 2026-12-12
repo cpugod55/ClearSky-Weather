@@ -1,4 +1,4 @@
-# ClearSky 1.3.18
+# ClearSky 1.3.19
 
 ClearSky is a straightforward Android weather app focused on useful weather information without ads, accounts, analytics, or a ClearSky backend.
 
@@ -33,6 +33,11 @@ Release signing values are read from Gradle properties:
 
 ## Support
 ClearSky is free to use with no locked features. After 30 days, Google Play builds may show one optional support reminder. If dismissed, the next automatic reminder is delayed for one year. Any completed support purchase permanently disables automatic reminders. One-time support options are configured in Google Play as $1, $3, and $5 products.
+
+## 1.3.19
+- Fixed saving the current GPS location as a separate fixed saved location.
+- Renamed the Locations action to "Save my current location" so its behavior is clear.
+- Keeps the first card as the live GPS location while preserving saved copies separately.
 
 ## 1.3.18
 - Added fractional-inch hourly rainfall graphs in daily details.
