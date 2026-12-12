@@ -172,16 +172,189 @@ class MainActivity : ComponentActivity() {
    )
   }
  }
- @Composable private fun WeatherScreen(theme:String,setTheme:(String)->Unit,supported:Boolean,onSupport:()->Unit){
-  var places by remember{mutableStateOf(readPlaces())};var search by remember{mutableStateOf(false)};var settings by remember{mutableStateOf(false)};var results by remember{mutableStateOf<List<Place>>(emptyList())};var q by remember{mutableStateOf("")};val scope=rememberCoroutineScope();val pager=rememberPagerState(pageCount={places.size.coerceAtLeast(1)})
-  LaunchedEffect(Unit){if(places.isEmpty()&&ContextCompat.checkSelfPermission(this@MainActivity,Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED){requestLocation()}}
-  Scaffold(containerColor=MaterialTheme.colorScheme.surface){pad->Column(Modifier.fillMaxSize().padding(pad)){
-   Row(Modifier.fillMaxWidth().padding(12.dp,8.dp),verticalAlignment=Alignment.CenterVertically){Text("ClearSky",fontSize=26.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));TextButton(onClick={search=!search;settings=false}){Text(if(search)"Close" else "Locations")};TextButton(onClick={settings=!settings;search=false}){Text(if(settings)"Close" else "Settings")}}
-   AnimatedVisibility(settings){Column(Modifier.padding(horizontal=16.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){Text("Appearance",fontWeight=FontWeight.Bold);Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf("system" to "System","light" to "Light","dark" to "Dark").forEach{(v,l)->FilterChip(selected=theme==v,onClick={setTheme(v)},label={Text(l)})}};AboutCard(supported,onSupport)}}
-   AnimatedVisibility(search){Column(Modifier.padding(horizontal=16.dp)){OutlinedTextField(q,{q=it},label={Text("City or ZIP/place name")},singleLine=true,modifier=Modifier.fillMaxWidth());Button(onClick={scope.launch{results=withContext(Dispatchers.IO){WeatherRepository.search(q)}}},modifier=Modifier.fillMaxWidth()){Text("Search")};OutlinedButton(onClick={requestLocation()},modifier=Modifier.fillMaxWidth()){Text("Use my current location")};results.forEach{r->Card(onClick={places=addSaved(r);search=false;scope.launch{pager.animateScrollToPage(places.indexOfFirst{same(it,r)}.coerceAtLeast(0))}},modifier=Modifier.fillMaxWidth().padding(vertical=3.dp)){Text("Save & view  ${r.name}",Modifier.padding(14.dp))}}}}
-   if(places.isEmpty()) Box(Modifier.fillMaxSize().padding(24.dp),contentAlignment=Alignment.Center){Card(shape=RoundedCornerShape(22.dp)){Column(Modifier.padding(22.dp),horizontalAlignment=Alignment.CenterHorizontally){Text("Set your location",fontSize=22.sp,fontWeight=FontWeight.Bold);Spacer(Modifier.height(8.dp));Text("ClearSky needs location permission to show weather for your current location. You can also use Locations above to search for a city manually.",textAlign=TextAlign.Center);Spacer(Modifier.height(16.dp));Button(onClick={requestLocation()},modifier=Modifier.fillMaxWidth()){Text("Allow location")};OutlinedButton(onClick={search=true;settings=false},modifier=Modifier.fillMaxWidth()){Text("Search for a location instead")}}}} else HorizontalPager(state=pager,modifier=Modifier.weight(1f)){i->WeatherPage(places[i],i,places.size,{if(i>0){places=removeSaved(places[i]);scope.launch{pager.scrollToPage((i-1).coerceAtLeast(0))}}})}
-   if(places.size>1) Row(Modifier.align(Alignment.CenterHorizontally).padding(7.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){repeat(places.size){i->Box(Modifier.size(if(i==pager.currentPage)8.dp else 6.dp).clip(CircleShape).background(if(i==pager.currentPage)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant))}}
-  }}
+ @Composable
+ private fun WeatherScreen(
+  theme: String,
+  setTheme: (String) -> Unit,
+  supported: Boolean,
+  onSupport: () -> Unit
+ ) {
+  var places by remember { mutableStateOf(readPlaces()) }
+  var search by remember { mutableStateOf(false) }
+  var settings by remember { mutableStateOf(false) }
+  var results by remember { mutableStateOf<List<Place>>(emptyList()) }
+  var q by remember { mutableStateOf("") }
+  val scope = rememberCoroutineScope()
+  val pager = rememberPagerState(pageCount = { places.size.coerceAtLeast(1) })
+
+  fun refreshCurrentPlace(force: Boolean = false) {
+   if (ContextCompat.checkSelfPermission(
+     this@MainActivity,
+     Manifest.permission.ACCESS_COARSE_LOCATION
+    ) != PackageManager.PERMISSION_GRANTED
+   ) {
+    if (places.isEmpty()) requestLocation()
+    return
+   }
+
+   refreshDeviceLocation(force) {
+    places = readPlaces()
+   }
+  }
+
+  LaunchedEffect(Unit) {
+   refreshCurrentPlace()
+  }
+
+  DisposableEffect(Unit) {
+   val observer = LifecycleEventObserver { _, event ->
+    if (event == Lifecycle.Event.ON_RESUME) {
+     refreshCurrentPlace()
+    }
+   }
+   lifecycle.addObserver(observer)
+   onDispose { lifecycle.removeObserver(observer) }
+  }
+
+  Scaffold(containerColor = MaterialTheme.colorScheme.surface) { pad ->
+   Column(Modifier.fillMaxSize().padding(pad)) {
+    Row(
+     Modifier.fillMaxWidth().padding(12.dp, 8.dp),
+     verticalAlignment = Alignment.CenterVertically
+    ) {
+     Text("ClearSky", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+     TextButton(onClick = { search = !search; settings = false }) {
+      Text(if (search) "Close" else "Locations")
+     }
+     TextButton(onClick = { settings = !settings; search = false }) {
+      Text(if (settings) "Close" else "Settings")
+     }
+    }
+
+    AnimatedVisibility(settings) {
+     Column(
+      Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp)
+     ) {
+      Text("Appearance", fontWeight = FontWeight.Bold)
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+       listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (value, label) ->
+        FilterChip(
+         selected = theme == value,
+         onClick = { setTheme(value) },
+         label = { Text(label) }
+        )
+       }
+      }
+      AboutCard(supported, onSupport)
+     }
+    }
+
+    AnimatedVisibility(search) {
+     Column(Modifier.padding(horizontal = 16.dp)) {
+      OutlinedTextField(
+       value = q,
+       onValueChange = { q = it },
+       label = { Text("City or ZIP/place name") },
+       singleLine = true,
+       modifier = Modifier.fillMaxWidth()
+      )
+      Button(
+       onClick = {
+        scope.launch {
+         results = withContext(Dispatchers.IO) { WeatherRepository.search(q) }
+        }
+       },
+       modifier = Modifier.fillMaxWidth()
+      ) { Text("Search") }
+      OutlinedButton(
+       onClick = { refreshCurrentPlace(force = true) },
+       modifier = Modifier.fillMaxWidth()
+      ) { Text("Use my current location") }
+
+      results.forEach { result ->
+       Card(
+        onClick = {
+         places = addSaved(result)
+         search = false
+         scope.launch {
+          pager.animateScrollToPage(
+           places.indexOfFirst { same(it, result) }.coerceAtLeast(0)
+          )
+         }
+        },
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
+       ) {
+        Text("Save & view  ${result.name}", Modifier.padding(14.dp))
+       }
+      }
+     }
+    }
+
+    if (places.isEmpty()) {
+     Box(
+      Modifier.fillMaxSize().padding(24.dp),
+      contentAlignment = Alignment.Center
+     ) {
+      Card(shape = RoundedCornerShape(22.dp)) {
+       Column(
+        Modifier.padding(22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+       ) {
+        Text("Set your location", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text(
+         "ClearSky needs location permission to show weather for your current location. You can also use Locations above to search for a city manually.",
+         textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(16.dp))
+        Button(
+         onClick = { requestLocation() },
+         modifier = Modifier.fillMaxWidth()
+        ) { Text("Allow location") }
+        OutlinedButton(
+         onClick = { search = true; settings = false },
+         modifier = Modifier.fillMaxWidth()
+        ) { Text("Search for a location instead") }
+       }
+      }
+     }
+    } else {
+     HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { i ->
+      WeatherPage(
+       place = places[i],
+       index = i,
+       count = places.size,
+       onDelete = {
+        if (i > 0) {
+         places = removeSaved(places[i])
+         scope.launch { pager.scrollToPage((i - 1).coerceAtLeast(0)) }
+        }
+       }
+      )
+     }
+    }
+
+    if (places.size > 1) {
+     Row(
+      Modifier.align(Alignment.CenterHorizontally).padding(7.dp),
+      horizontalArrangement = Arrangement.spacedBy(6.dp)
+     ) {
+      repeat(places.size) { i ->
+       Box(
+        Modifier
+         .size(if (i == pager.currentPage) 8.dp else 6.dp)
+         .clip(CircleShape)
+         .background(
+          if (i == pager.currentPage) MaterialTheme.colorScheme.primary
+          else MaterialTheme.colorScheme.outlineVariant
+         )
+       )
+      }
+     }
+    }
+   }
+  }
  }
  @OptIn(ExperimentalMaterial3Api::class)
  @Composable
@@ -617,6 +790,44 @@ class MainActivity : ComponentActivity() {
        )
        WeatherGraph(hours.map { it.pop.toDouble() }, timeLabels, "%", fixedMin = 0.0, fixedMax = 100.0)
       }
+      if (hours.any { it.rain >= 0.01 }) {
+       item {
+        Text("Hourly rainfall amount", fontWeight = FontWeight.Bold)
+        Text(
+         "Forecast liquid rain for each hour.",
+         fontSize = 12.sp,
+         color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        val maxRain = hours.maxOfOrNull { it.rain } ?: 0.0
+        WeatherGraph(
+         hours.map { it.rain },
+         timeLabels,
+         " in",
+         fixedMin = 0.0,
+         fixedMax = precipGraphMax(maxRain),
+         decimals = 2
+        )
+       }
+      }
+      if (hours.any { it.snow >= 0.05 }) {
+       item {
+        Text("Hourly snowfall amount", fontWeight = FontWeight.Bold)
+        Text(
+         "Forecast snow accumulation for each hour.",
+         fontSize = 12.sp,
+         color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        val maxSnow = hours.maxOfOrNull { it.snow } ?: 0.0
+        WeatherGraph(
+         hours.map { it.snow },
+         timeLabels,
+         " in",
+         fixedMin = 0.0,
+         fixedMax = precipGraphMax(maxSnow),
+         decimals = 2
+        )
+       }
+      }
       item { HourBlock("AM", hours.filter { hourOf(it.time) < 12 }) }
       item { HourBlock("PM", hours.filter { hourOf(it.time) >= 12 }) }
      }
@@ -631,7 +842,8 @@ class MainActivity : ComponentActivity() {
   labels: List<String>,
   unit: String,
   fixedMin: Double? = null,
-  fixedMax: Double? = null
+  fixedMax: Double? = null,
+  decimals: Int = 0
  ) {
   if (values.isEmpty()) return
   val rawLow = fixedMin ?: values.minOrNull() ?: 0.0
@@ -662,9 +874,9 @@ class MainActivity : ComponentActivity() {
      verticalArrangement = Arrangement.SpaceBetween,
      horizontalAlignment = Alignment.End
     ) {
-     Text("${high.toInt()}$unit", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-     Text("${mid.toInt()}$unit", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-     Text("${low.toInt()}$unit", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+     Text(axisValue(high, unit, decimals), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+     Text(axisValue(mid, unit, decimals), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+     Text(axisValue(low, unit, decimals), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     Spacer(Modifier.width(6.dp))
     Canvas(Modifier.weight(1f).fillMaxHeight()) {
@@ -720,6 +932,22 @@ class MainActivity : ComponentActivity() {
     }
    }
   }
+ }
+
+ private fun precipGraphMax(value: Double): Double {
+  if (value <= 0.0) return 0.1
+  val step = when {
+   value <= 0.1 -> 0.02
+   value <= 0.5 -> 0.1
+   value <= 1.0 -> 0.2
+   else -> 0.5
+  }
+  return ceil(value / step) * step
+ }
+
+ private fun axisValue(value: Double, unit: String, decimals: Int): String {
+  val number = if (decimals > 0) "%.${decimals}f".format(value) else value.toInt().toString()
+  return "$number$unit"
  }
 
  private fun hourOf(time: String): Int = runCatching { LocalDateTime.parse(time).hour }.getOrDefault(0)
@@ -988,8 +1216,73 @@ class MainActivity : ComponentActivity() {
  private fun addSaved(x:Place):List<Place>{val all=readPlaces().toMutableList();if(all.none{same(it,x)})all+=x;writeSaved(all.drop(1));return all}
  private fun removeSaved(x:Place):List<Place>{val all=readPlaces().filterNot{same(it,x)};writeSaved(all.drop(1));return all}
  private fun writeSaved(xs:List<Place>){val a=JSONArray();xs.forEach{a.put(JSONObject().put("name",it.name).put("lat",it.lat).put("lon",it.lon))};getSharedPreferences("prefs",0).edit().putString("saved_locations",a.toString()).apply()}
- private fun requestLocation(){if(ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED)locate() else perm.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION))}
- private fun locate(){if(ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED)return;fused.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY,CancellationTokenSource().token).addOnSuccessListener{l->if(l!=null)CoroutineScope(Dispatchers.IO).launch{val n=WeatherRepository.reverseName(l.latitude,l.longitude);getSharedPreferences("prefs",0).edit().putString("lat",l.latitude.toString()).putString("lon",l.longitude.toString()).putString("name",n).apply();withContext(Dispatchers.Main){recreate()}}}}
+ private var lastLocationRefreshAt = 0L
+
+ private fun requestLocation() {
+  if (ContextCompat.checkSelfPermission(
+    this,
+    Manifest.permission.ACCESS_COARSE_LOCATION
+   ) == PackageManager.PERMISSION_GRANTED
+  ) {
+   locate()
+  } else {
+   perm.launch(
+    arrayOf(
+     Manifest.permission.ACCESS_COARSE_LOCATION,
+     Manifest.permission.ACCESS_FINE_LOCATION
+    )
+   )
+  }
+ }
+
+ private fun locate() {
+  refreshDeviceLocation(force = true) { recreate() }
+ }
+
+ private fun refreshDeviceLocation(force: Boolean = false, onUpdated: () -> Unit = {}) {
+  if (ContextCompat.checkSelfPermission(
+    this,
+    Manifest.permission.ACCESS_COARSE_LOCATION
+   ) != PackageManager.PERMISSION_GRANTED
+  ) return
+
+  val now = System.currentTimeMillis()
+  if (!force && now - lastLocationRefreshAt < 60_000L) return
+  lastLocationRefreshAt = now
+
+  fused.getCurrentLocation(
+   Priority.PRIORITY_BALANCED_POWER_ACCURACY,
+   CancellationTokenSource().token
+  ).addOnSuccessListener { location ->
+   if (location == null) return@addOnSuccessListener
+
+   CoroutineScope(Dispatchers.IO).launch {
+    val prefs = getSharedPreferences("prefs", 0)
+    val oldLat = prefs.getString("lat", null)?.toDoubleOrNull()
+    val oldLon = prefs.getString("lon", null)?.toDoubleOrNull()
+    val moved = oldLat == null || oldLon == null ||
+     abs(location.latitude - oldLat) >= 0.01 ||
+     abs(location.longitude - oldLon) >= 0.01
+
+    val currentName = prefs.getString("name", "Current location") ?: "Current location"
+    val name = if (moved || currentName == "Current location") {
+     WeatherRepository.reverseName(location.latitude, location.longitude)
+    } else {
+     currentName
+    }
+
+    prefs.edit()
+     .putString("lat", location.latitude.toString())
+     .putString("lon", location.longitude.toString())
+     .putString("name", name)
+     .apply()
+
+    withContext(Dispatchers.Main) {
+     onUpdated()
+    }
+   }
+  }
+ }
  private fun save(w:Weather){WeatherUiStore.save(this,w);WeatherStatusWorker.show(this,w);WeatherWidget.refreshAll(this)}
 }
 @Composable fun Section(title:String,body: @Composable () -> Unit){Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(22.dp)){Column(Modifier.padding(16.dp)){Text(title,fontSize=20.sp,fontWeight=FontWeight.Bold);Spacer(Modifier.height(10.dp));body()}}}
