@@ -1,4 +1,4 @@
-# ClearSky 1.3.16
+# ClearSky 1.3.17
 
 ClearSky is a straightforward Android weather app focused on useful weather information without ads, accounts, analytics, or a ClearSky backend.
 
@@ -33,6 +33,14 @@ Release signing values are read from Gradle properties:
 
 ## Support
 ClearSky is free to use with no locked features. After 30 days, Google Play builds may show one optional support reminder. If dismissed, the next automatic reminder is delayed for one year. Any completed support purchase permanently disables automatic reminders. One-time support options are configured in Google Play as $1, $3, and $5 products.
+
+## 1.3.17
+- Added hourly rain and snowfall amounts.
+- Added daily rain and snowfall totals.
+- Added automatic rain/snow event totals across midnight and calendar-day boundaries.
+- Added peak hourly precipitation amount for the next event.
+- Added the official NWS written forecast for U.S. locations.
+- Kept event cards hidden when no meaningful precipitation is forecast.
 
 ## 1.3.16
 - Added optional one-time Google Play support purchases.
