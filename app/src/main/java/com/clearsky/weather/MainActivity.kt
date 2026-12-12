@@ -193,6 +193,7 @@ class MainActivity : ComponentActivity() {
   var refreshRequest by remember(place) { mutableIntStateOf(0) }
   var selectedDay by remember(place) { mutableStateOf<Day?>(null) }
   var selectedAlert by remember(place) { mutableStateOf<AlertItem?>(null) }
+  var showNwsForecast by remember(place) { mutableStateOf(false) }
   val scope = rememberCoroutineScope()
 
   suspend fun refreshWeather(showRefreshIndicator: Boolean) {
@@ -268,6 +269,12 @@ class MainActivity : ComponentActivity() {
       }
      }
      item { Hero(x, index, count, onDelete) }
+     if (x.nwsForecast.isNotEmpty()) {
+      item { NwsForecastCard(x.nwsForecast.first()) { showNwsForecast = true } }
+     }
+     nextPrecipEvent(x)?.let { event ->
+      item { PrecipEventCard(event) }
+     }
      if (x.alerts.isNotEmpty()) item {
       Card(
        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
@@ -304,6 +311,11 @@ class MainActivity : ComponentActivity() {
            Text(weatherIcon(h.code), fontSize = 28.sp)
            Text("${h.temp.toInt()}°", fontSize = 23.sp, fontWeight = FontWeight.Bold)
            Text("☂ ${h.pop}%", fontSize = 12.sp)
+           if (h.snow >= 0.05) {
+            Text("❄ ${amount(h.snow)} in", fontSize = 11.sp, fontWeight = FontWeight.Medium)
+           } else if (h.rain >= 0.01) {
+            Text("Rain ${amount(h.rain)} in", fontSize = 11.sp, fontWeight = FontWeight.Medium)
+           }
            Text("${WeatherRepository.compass(h.windDir)} ${h.wind.toInt()} mph", fontSize = 11.sp)
           }
          }
@@ -368,9 +380,153 @@ class MainActivity : ComponentActivity() {
    selectedAlert?.let { alert ->
     AlertDetailsDialog(alert) { selectedAlert = null }
    }
+   if (showNwsForecast) {
+    NwsForecastDialog(weather?.nwsForecast.orEmpty()) { showNwsForecast = false }
+   }
   }
  }
  @Composable private fun Hero(x:Weather,index:Int,count:Int,onDelete:()->Unit){val night=isNight(x.days.firstOrNull());val colors=if(night) listOf(Color(0xFF172554),Color(0xFF334155)) else when(x.code){in 51..99->listOf(Color(0xFF355C7D),Color(0xFF6C7A89));in 1..3->listOf(Color(0xFF4B79A1),Color(0xFF8CBED6));else->listOf(Color(0xFF1976D2),Color(0xFF64B5F6))};Card(shape=RoundedCornerShape(28.dp)){Column(Modifier.fillMaxWidth().background(Brush.linearGradient(colors)).padding(20.dp)){Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(x.name,color=Color.White,fontSize=24.sp,fontWeight=FontWeight.Bold);if(count>1)Text("Swipe left or right for saved locations",color=Color.White.copy(.8f),fontSize=11.sp)};if(index>0)TextButton(onClick=onDelete){Text("Remove",color=Color.White)}};Row(verticalAlignment=Alignment.CenterVertically){Text("${x.currentTemp.toInt()}°",color=Color.White,fontSize=70.sp,fontWeight=FontWeight.Light);Spacer(Modifier.weight(1f));Text(weatherIcon(x.code),fontSize=62.sp)};Text(WeatherRepository.label(x.code),color=Color.White,fontSize=20.sp,fontWeight=FontWeight.Medium);Text("Feels ${x.apparent.toInt()}°  •  Humidity ${x.humidity}%",color=Color.White.copy(.92f));Text("Wind ${WeatherRepository.compass(x.windDir)} ${x.wind.toInt()} mph  •  Gust ${x.gust.toInt()} mph",color=Color.White.copy(.92f),fontSize=13.sp)}}}
+ @Composable
+ private fun NwsForecastCard(period: NwsPeriod, onOpen: () -> Unit) {
+  Card(onClick = onOpen, shape = RoundedCornerShape(22.dp)) {
+   Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+     Text("NWS Forecast", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+     Text("›", fontSize = 24.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    Text(period.name, fontWeight = FontWeight.Medium)
+    Text(period.shortForecast, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("Tap for the full National Weather Service written forecast", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+   }
+  }
+ }
+
+ @Composable
+ private fun NwsForecastDialog(periods: List<NwsPeriod>, onDismiss: () -> Unit) {
+  Dialog(onDismissRequest = onDismiss) {
+   Card(shape = RoundedCornerShape(24.dp)) {
+    LazyColumn(
+     Modifier.fillMaxWidth().heightIn(max = 720.dp).padding(18.dp),
+     verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+     item {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+       Text("NWS Forecast", fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+       TextButton(onClick = onDismiss) { Text("Close") }
+      }
+     }
+     items(periods) { period ->
+      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+       Text(period.name, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+       if (period.shortForecast.isNotBlank()) {
+        Text(period.shortForecast, fontWeight = FontWeight.Medium)
+       }
+       Text(
+        period.detailedForecast.ifBlank { "No detailed forecast text was provided." },
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+       )
+      }
+     }
+    }
+   }
+  }
+ }
+
+ private data class PrecipEvent(
+  val start: String,
+  val end: String,
+  val rain: Double,
+  val snow: Double,
+  val peakTime: String,
+  val peakAmount: Double,
+  val peakIsSnow: Boolean
+ )
+
+ @Composable
+ private fun PrecipEventCard(event: PrecipEvent) {
+  val title = when {
+   event.snow >= 0.05 && event.rain >= 0.01 -> "Rain / snow event"
+   event.snow >= 0.05 -> "Snow event"
+   else -> "Rain event"
+  }
+  Card(shape = RoundedCornerShape(22.dp)) {
+   Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    Text("${eventTime(event.start)} – ${eventTime(event.end)}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (event.snow >= 0.05) {
+     Text("Forecast snow total: ${amount(event.snow)} in", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+    }
+    if (event.rain >= 0.01) {
+     Text("Forecast rainfall total: ${amount(event.rain)} in", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+    }
+    if (event.peakAmount > 0.0) {
+     val type = if (event.peakIsSnow) "snow" else "rain"
+     Text("Peak hourly $type: ${amount(event.peakAmount)} in around ${eventTime(event.peakTime)}", fontSize = 12.sp)
+    }
+    Text(
+     "Event totals are model estimates. Check the NWS written forecast above for official local wording and accumulation guidance.",
+     fontSize = 11.sp,
+     color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+   }
+  }
+ }
+
+ private fun nextPrecipEvent(weather: Weather): PrecipEvent? {
+  val now = runCatching {
+   ZonedDateTime.now(ZoneId.of(weather.timezone)).toLocalDateTime()
+  }.getOrElse { LocalDateTime.now() }
+
+  val upcoming = weather.hours.filter {
+   runCatching { !LocalDateTime.parse(it.time).isBefore(now.minusHours(1)) }.getOrDefault(false)
+  }.take(168)
+
+  val startIndex = upcoming.indexOfFirst { it.rain >= 0.01 || it.snow >= 0.05 }
+  if (startIndex < 0) return null
+
+  var lastWet = startIndex
+  var dryHours = 0
+  var i = startIndex
+  while (i < upcoming.size && dryHours < 3) {
+   val h = upcoming[i]
+   if (h.rain >= 0.01 || h.snow >= 0.05) {
+    lastWet = i
+    dryHours = 0
+   } else {
+    dryHours++
+   }
+   i++
+  }
+
+  val eventHours = upcoming.subList(startIndex, lastWet + 1)
+  val rain = eventHours.sumOf { it.rain }
+  val snow = eventHours.sumOf { it.snow }
+  val peakSnow = eventHours.maxByOrNull { it.snow }
+  val peakRain = eventHours.maxByOrNull { it.rain }
+  val snowPeak = peakSnow?.snow ?: 0.0
+  val rainPeak = peakRain?.rain ?: 0.0
+  val peakIsSnow = snowPeak >= rainPeak
+  val peak = if (peakIsSnow) peakSnow else peakRain
+
+  return PrecipEvent(
+   start = eventHours.first().time,
+   end = eventHours.last().time,
+   rain = rain,
+   snow = snow,
+   peakTime = peak?.time ?: eventHours.first().time,
+   peakAmount = if (peakIsSnow) snowPeak else rainPeak,
+   peakIsSnow = peakIsSnow
+  )
+ }
+
+ private fun amount(value: Double): String =
+  if (value < 0.1) "%.2f".format(value) else "%.1f".format(value)
+
+ private fun eventTime(value: String): String =
+  runCatching {
+   LocalDateTime.parse(value).format(DateTimeFormatter.ofPattern("EEE h a"))
+  }.getOrDefault(value)
+
  @Composable
  private fun DailyRow(d: Day, min: Double, max: Double, onClick: () -> Unit) {
   Column(
@@ -422,9 +578,20 @@ class MainActivity : ComponentActivity() {
        Column(Modifier.weight(1f)) {
         Text(day(day.date), fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Text(
-         "${WeatherRepository.label(day.code)}  •  ${day.lo.toInt()}° / ${day.hi.toInt()}°  •  Daily rain max ${day.pop}%",
+         "${WeatherRepository.label(day.code)}  •  ${day.lo.toInt()}° / ${day.hi.toInt()}°  •  Rain chance up to ${day.pop}%",
          color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        if (day.snow >= 0.05 || day.rain >= 0.01) {
+         val totals = buildList {
+          if (day.snow >= 0.05) add("Snow ${amount(day.snow)} in")
+          if (day.rain >= 0.01) add("Rain ${amount(day.rain)} in")
+         }
+         Text(
+          "Forecast total: ${totals.joinToString("  •  ")}",
+          fontSize = 13.sp,
+          fontWeight = FontWeight.Medium
+         )
+        }
        }
        TextButton(onClick = onDismiss) { Text("Close") }
       }
@@ -538,8 +705,13 @@ class MainActivity : ComponentActivity() {
       Text(weatherIcon(h.code), fontSize = 20.sp, modifier = Modifier.width(34.dp))
       Column(Modifier.weight(1f)) {
        Text("${WeatherRepository.label(h.code)}  •  ${h.temp.toInt()}°", fontSize = 13.sp)
+       val precipAmount = when {
+        h.snow >= 0.05 -> "  •  snow ${amount(h.snow)} in"
+        h.rain >= 0.01 -> "  •  rain ${amount(h.rain)} in"
+        else -> ""
+       }
        Text(
-        "${WeatherRepository.compass(h.windDir)} ${h.wind.toInt()} mph  •  gust ${h.gust.toInt()} mph  •  rain ${h.pop}%",
+        "${WeatherRepository.compass(h.windDir)} ${h.wind.toInt()} mph  •  gust ${h.gust.toInt()} mph  •  chance ${h.pop}%$precipAmount",
         fontSize = 11.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant
        )
