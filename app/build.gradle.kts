@@ -12,8 +12,8 @@ android {
         applicationId = "com.clearsky.weather"
         minSdk = 30
         targetSdk = 36
-        versionCode = 26
-        versionName = "1.3.18"
+        versionCode = 27
+        versionName = "1.3.19"
     }
 
     signingConfigs {
