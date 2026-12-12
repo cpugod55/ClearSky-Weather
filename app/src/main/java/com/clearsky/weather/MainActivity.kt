@@ -187,7 +187,7 @@ class MainActivity : ComponentActivity() {
   val scope = rememberCoroutineScope()
   val pager = rememberPagerState(pageCount = { places.size.coerceAtLeast(1) })
 
-  fun refreshCurrentPlace(force: Boolean = false) {
+  fun refreshCurrentPlace(force: Boolean = false, afterUpdate: (() -> Unit)? = null) {
    if (ContextCompat.checkSelfPermission(
      this@MainActivity,
      Manifest.permission.ACCESS_COARSE_LOCATION
@@ -199,6 +199,7 @@ class MainActivity : ComponentActivity() {
 
    refreshDeviceLocation(force) {
     places = readPlaces()
+    afterUpdate?.invoke()
    }
   }
 
@@ -268,9 +269,20 @@ class MainActivity : ComponentActivity() {
        modifier = Modifier.fillMaxWidth()
       ) { Text("Search") }
       OutlinedButton(
-       onClick = { refreshCurrentPlace(force = true) },
+       onClick = {
+        refreshCurrentPlace(force = true) {
+         places = saveCurrentLocation()
+         search = false
+         val savedIndex = places.indexOfLast { indexPlace ->
+          same(indexPlace, places.first())
+         }
+         scope.launch {
+          pager.animateScrollToPage(savedIndex.coerceAtLeast(0))
+         }
+        }
+       },
        modifier = Modifier.fillMaxWidth()
-      ) { Text("Use my current location") }
+      ) { Text("Save my current location") }
 
       results.forEach { result ->
        Card(
@@ -1213,6 +1225,21 @@ class MainActivity : ComponentActivity() {
  private fun isNight(d:Day?):Boolean{if(d==null)return false;return runCatching{val now=LocalTime.now();val sr=LocalDateTime.parse(d.sunrise).toLocalTime();val ss=LocalDateTime.parse(d.sunset).toLocalTime();now<sr||now>ss}.getOrDefault(false)}
  private fun same(a:Place,b:Place)=abs(a.lat-b.lat)<.01&&abs(a.lon-b.lon)<.01
  private fun readPlaces():List<Place>{val p=getSharedPreferences("prefs",0);val la=p.getString("lat",null)?.toDoubleOrNull();val lo=p.getString("lon",null)?.toDoubleOrNull();val out=mutableListOf<Place>();if(la!=null&&lo!=null)out+=Place(p.getString("name","Current location")?:"Current location",la,lo);runCatching{val a=JSONArray(p.getString("saved_locations","[]"));for(i in 0 until a.length()){val o=a.getJSONObject(i);val x=Place(o.getString("name"),o.getDouble("lat"),o.getDouble("lon"));if(out.none{same(it,x)})out+=x}};return out}
+ private fun saveCurrentLocation(): List<Place> {
+  val prefs = getSharedPreferences("prefs", 0)
+  val lat = prefs.getString("lat", null)?.toDoubleOrNull() ?: return readPlaces()
+  val lon = prefs.getString("lon", null)?.toDoubleOrNull() ?: return readPlaces()
+  val name = prefs.getString("name", "Current location") ?: "Current location"
+  val current = Place(name, lat, lon)
+
+  val saved = readPlaces().drop(1).toMutableList()
+  if (saved.none { same(it, current) }) {
+   saved += current
+   writeSaved(saved)
+  }
+  return readPlaces()
+ }
+
  private fun addSaved(x:Place):List<Place>{val all=readPlaces().toMutableList();if(all.none{same(it,x)})all+=x;writeSaved(all.drop(1));return all}
  private fun removeSaved(x:Place):List<Place>{val all=readPlaces().filterNot{same(it,x)};writeSaved(all.drop(1));return all}
  private fun writeSaved(xs:List<Place>){val a=JSONArray();xs.forEach{a.put(JSONObject().put("name",it.name).put("lat",it.lat).put("lon",it.lon))};getSharedPreferences("prefs",0).edit().putString("saved_locations",a.toString()).apply()}
